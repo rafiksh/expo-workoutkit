@@ -182,6 +182,27 @@ class ExpoWorkoutkitModule : Module() {
       }
     }
 
+    // Lets JS tell a binary that reads daily steps from an older one.
+    Constant("dailySteps") { true }
+
+    // Steps per local day between two instants (see HealthImport.dailySteps).
+    AsyncFunction("queryDailySteps") { fromISO: String, toISO: String, promise: Promise ->
+      val context = appContext.reactContext
+      val from = instant(fromISO)
+      val to = instant(toISO)
+      if (context == null || from == null || to == null || !HealthStore.available(context)) {
+        promise.resolve(emptyList<Any>())
+        return@AsyncFunction
+      }
+      scope.launch {
+        try {
+          promise.resolve(HealthImport.dailySteps(context, from, to))
+        } catch (e: Exception) {
+          promise.reject("ERR_HEALTH_QUERY", e.message, e)
+        }
+      }
+    }
+
     // Apple-only in practice; see ExpoWorkoutkitView.
     View(ExpoWorkoutkitView::class) {}
   }

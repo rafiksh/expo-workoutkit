@@ -20,6 +20,7 @@ enum HealthImport {
       .distanceWalkingRunning,
       .distanceCycling,
       .distanceSwimming,
+      .stepCount,
     ]
     for id in quantities {
       if let type = HKObjectType.quantityType(forIdentifier: id) { types.insert(type) }
@@ -302,6 +303,51 @@ enum HealthImport {
       }
       completion(out.sorted { ($0["startS"] as? Double ?? 0) < ($1["startS"] as? Double ?? 0) })
     }
+  }
+
+  // The day's steps, one total per local calendar day from `from` to `to`
+  // (both inclusive by day). A statistics query, not samples: Health adds
+  // the phone's and the watch's counts without counting a walk twice. A day
+  // with no steps recorded is left out. Read access that was never granted
+  // comes back as no days, never an error (Health hides the grant).
+  static func dailySteps(
+    from: Date,
+    to: Date,
+    completion: @escaping (Result<[[String: Any]], Error>) -> Void
+  ) {
+    guard let type = HKObjectType.quantityType(forIdentifier: .stepCount) else {
+      completion(.success([]))
+      return
+    }
+    let calendar = Calendar.current
+    let start = calendar.startOfDay(for: from)
+    let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: to)) ?? to
+    let query = HKStatisticsCollectionQuery(
+      quantityType: type,
+      quantitySamplePredicate: HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate),
+      options: .cumulativeSum,
+      anchorDate: start,
+      intervalComponents: DateComponents(day: 1)
+    )
+    query.initialResultsHandler = { _, collection, error in
+      if let error {
+        completion(.failure(error))
+        return
+      }
+      let day = DateFormatter()
+      day.calendar = Calendar(identifier: .gregorian)
+      day.locale = Locale(identifier: "en_US_POSIX")
+      day.timeZone = calendar.timeZone
+      day.dateFormat = "yyyy-MM-dd"
+      var out: [[String: Any]] = []
+      collection?.enumerateStatistics(from: start, to: end) { stats, _ in
+        guard let sum = stats.sumQuantity() else { return }
+        let steps = Int(sum.doubleValue(for: .count()).rounded())
+        if steps > 0 { out.append(["date": day.string(from: stats.startDate), "steps": steps]) }
+      }
+      completion(.success(out))
+    }
+    store.execute(query)
   }
 
   static func serializeWorkout(_ workout: HKWorkout) -> [String: Any] {

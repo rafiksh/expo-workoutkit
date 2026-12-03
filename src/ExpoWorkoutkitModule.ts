@@ -63,6 +63,14 @@ declare class ExpoWorkoutkitModule extends NativeModule {
     from?: string | null,
     to?: string | null,
   ): Promise<HealthAnchoredResult<HealthSleepSample>>;
+  /** True on binaries that read daily steps. Undefined on older ones. */
+  readonly dailySteps?: boolean;
+  /**
+   * Steps per local calendar day between two instants (ISO strings, both
+   * days included). Days without steps are left out; no read access comes
+   * back as no days on iOS and a rejection on Android.
+   */
+  queryDailySteps?(from: string, to: string): Promise<{ date: string; steps: number }[]>;
 }
 
 // This call loads the native module object from the JSI.

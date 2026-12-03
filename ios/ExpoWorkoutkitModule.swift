@@ -150,6 +150,25 @@ public class ExpoWorkoutkitModule: Module {
       }
     }
 
+    // Lets JS tell a binary that reads daily steps from an older one.
+    Constant("dailySteps") { true }
+
+    // Steps per local day between two instants (see HealthImport.dailySteps).
+    AsyncFunction("queryDailySteps") { (fromISO: String, toISO: String, promise: Promise) in
+      guard HKHealthStore.isHealthDataAvailable(),
+            let from = HealthImport.date(fromISO), let to = HealthImport.date(toISO)
+      else {
+        promise.resolve([[String: Any]]())
+        return
+      }
+      HealthImport.dailySteps(from: from, to: to) { result in
+        switch result {
+        case .failure(let error): promise.reject("ERR_HEALTH_QUERY", error.localizedDescription)
+        case .success(let days): promise.resolve(days)
+        }
+      }
+    }
+
     AsyncFunction("querySleepSamples") { (anchor: String?, limit: Int, fromISO: String?, toISO: String?, promise: Promise) in
       guard let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else {
         promise.reject("ERR_HEALTH_TYPE", "Sleep analysis type unavailable")

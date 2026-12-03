@@ -16,13 +16,17 @@ import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.Instant
+import java.time.Period
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.reflect.KClass
 
@@ -49,7 +53,33 @@ object HealthImport {
     HealthPermission.getReadPermission(DistanceRecord::class),
     HealthPermission.getReadPermission(SleepSessionRecord::class),
     HealthPermission.getReadPermission(ElevationGainedRecord::class),
+    HealthPermission.getReadPermission(StepsRecord::class),
   )
+
+  /**
+   * The day's steps, one total per local calendar day from `from` to `to`
+   * (both inclusive by day): Health Connect's own aggregate, which does not
+   * count the same walk twice when a phone and a watch both wrote it. A day
+   * with no steps is left out. Without the steps grant this throws, which
+   * the caller reads as "nothing to bring in".
+   */
+  suspend fun dailySteps(context: Context, from: Instant, to: Instant): List<Map<String, Any?>> {
+    val zone = ZoneId.systemDefault()
+    val start = from.atZone(zone).toLocalDate()
+    val end = to.atZone(zone).toLocalDate().plusDays(1)
+    val buckets = HealthStore.client(context).aggregateGroupByPeriod(
+      AggregateGroupByPeriodRequest(
+        metrics = setOf(StepsRecord.COUNT_TOTAL),
+        timeRangeFilter = TimeRangeFilter.between(start.atStartOfDay(), end.atStartOfDay()),
+        timeRangeSlicer = Period.ofDays(1),
+      )
+    )
+    return buckets.mapNotNull { bucket ->
+      val steps = bucket.result[StepsRecord.COUNT_TOTAL] ?: return@mapNotNull null
+      if (steps <= 0) null
+      else mapOf("date" to bucket.startTime.toLocalDate().toString(), "steps" to steps.toInt())
+    }
+  }
 
   fun quantityType(metric: String): KClass<out Record>? = when (metric) {
     "hrv" -> HeartRateVariabilityRmssdRecord::class

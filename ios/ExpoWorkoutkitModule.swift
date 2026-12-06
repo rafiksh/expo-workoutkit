@@ -117,6 +117,15 @@ public class ExpoWorkoutkitModule: Module {
       }
     }
 
+    AsyncFunction("queryWorkoutDistance") { (uuid: String, promise: Promise) in
+      HealthImport.workoutDistance(uuid: uuid) { result in
+        switch result {
+        case .failure(let error): promise.reject("ERR_HEALTH_QUERY", error.localizedDescription)
+        case .success(let points): promise.resolve(points)
+        }
+      }
+    }
+
     AsyncFunction("queryWorkoutEvents") { (uuid: String, promise: Promise) in
       HealthImport.workoutEvents(uuid: uuid) { events in
         promise.resolve(events)

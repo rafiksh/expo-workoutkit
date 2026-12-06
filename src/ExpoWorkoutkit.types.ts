@@ -191,6 +191,13 @@ export type HealthRoutePoint = {
 };
 
 /** One heart-rate sample inside a workout: seconds since its start, beats per minute. */
+/** One distance sample: seconds since the workout began (start, end) and meters. */
+export type HealthDistancePoint = {
+  s: number;
+  e: number;
+  m: number;
+};
+
 export type HealthHeartRatePoint = {
   t: number;
   bpm: number;

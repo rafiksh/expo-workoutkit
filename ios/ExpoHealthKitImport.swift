@@ -215,6 +215,59 @@ enum HealthImport {
     }
   }
 
+  // The distance the recording device logged through the workout, sample
+  // by sample: seconds since the start for each sample's start and end,
+  // and the meters it covered, oldest first. Only the workout's own source
+  // counts, so the phone's pedometer never doubles the watch. What pace
+  // and splits are read from when the route is missing or not shared.
+  static func workoutDistance(
+    uuid: String,
+    completion: @escaping (Result<[[String: Any]], Error>) -> Void
+  ) {
+    workout(uuid: uuid) { workout in
+      guard let workout else {
+        completion(.success([]))
+        return
+      }
+      let id: HKQuantityTypeIdentifier
+      switch workout.workoutActivityType {
+      case .cycling, .handCycling: id = .distanceCycling
+      case .downhillSkiing, .snowboarding: id = .distanceDownhillSnowSports
+      case .swimming: id = .distanceSwimming
+      default: id = .distanceWalkingRunning
+      }
+      guard let type = HKObjectType.quantityType(forIdentifier: id) else {
+        completion(.success([]))
+        return
+      }
+      let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+        HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate, options: []),
+        HKQuery.predicateForObjects(from: [workout.sourceRevision.source]),
+      ])
+      let query = HKSampleQuery(
+        sampleType: type,
+        predicate: predicate,
+        limit: HKObjectQueryNoLimit,
+        sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
+      ) { _, samples, error in
+        if let error {
+          completion(.failure(error))
+          return
+        }
+        let start = workout.startDate
+        let points = (samples?.compactMap { $0 as? HKQuantitySample } ?? []).map { sample -> [String: Any] in
+          [
+            "s": sample.startDate.timeIntervalSince(start),
+            "e": sample.endDate.timeIntervalSince(start),
+            "m": sample.quantity.doubleValue(for: .meter()),
+          ]
+        }
+        completion(.success(points))
+      }
+      store.execute(query)
+    }
+  }
+
   // Heart rate through the workout: every sample in its window, seconds
   // since the start and beats per minute, oldest first.
   static func workoutHeartRate(

@@ -2,6 +2,7 @@ import { NativeModule, requireNativeModule } from "expo";
 
 import type {
   HealthAnchoredResult,
+  HealthDistancePoint,
   HealthHeartRatePoint,
   HealthMetricId,
   HealthQuantitySample,
@@ -44,6 +45,13 @@ declare class ExpoWorkoutkitModule extends NativeModule {
   queryWorkoutRoute(uuid: string, allowConsent?: boolean): Promise<HealthRoutePoint[]>;
   /** Heart rate through one imported workout, oldest first; [] when none was recorded. */
   queryWorkoutHeartRate(uuid: string): Promise<HealthHeartRatePoint[]>;
+  /**
+   * Distance the recording device logged through one imported workout,
+   * sample by sample, oldest first; [] when none. Pace and splits for a
+   * workout whose route is missing or not shared. iOS only for now, and
+   * absent on binaries built before it existed, so guard the call.
+   */
+  queryWorkoutDistance?(uuid: string): Promise<HealthDistancePoint[]>;
   /**
    * Laps, segments and (iOS 16+) activities marked inside one imported
    * workout, oldest first; [] when none. Optional: absent on binaries built
